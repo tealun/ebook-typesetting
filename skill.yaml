@@ -1,0 +1,5 @@
+name: "ebook-typesetting"
+title: "Ebook Typesetting"
+description: "Typeset finished ebooks in EPUB, AZW3 and A5 PDF from Markdown sources, existing EPUBs or collected-article issues, with per-book themed covers, two-level TOCs, verified image embedding and a measured acceptance checklist."
+category: "Creation"
+include_in_prompt: true
