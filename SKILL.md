@@ -4,7 +4,7 @@ description: "Typeset finished ebooks (EPUB, AZW3, A5 PDF) from Markdown book so
 argument-hint: "Describe the source (Markdown book repo, existing EPUB, or collected articles), the formats wanted (EPUB, AZW3, PDF), the PDF page size, the attribution rule, and the delivery folder."
 user-invocable: true
 disable-model-invocation: false
-version: 1.2.0
+version: 1.2.1
 display_name: 电子书排版
 display_name_en: "Ebook Typesetting"
 description_zh: "把 Markdown 仓库、现成 EPUB 或收藏文章排成成品电子书：EPUB、AZW3、A5 PDF 三格式，逐本主题色封面、两级目录、图片真嵌入并逐张对账，署名只写原作者，交付前按实测验收清单逐项核查。"

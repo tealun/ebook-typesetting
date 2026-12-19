@@ -1,5 +1,9 @@
 # Changelog
 
+## ebook-typesetting 1.2.1 — 2026-12-19
+
+- 技能图标换定版：生图稿由 Tealun 选定（打开的书 + 金缎带书签），新增 assets/ICON.md 记录来源；首版 PIL 程序化图标废弃。
+
 ## ebook-typesetting 1.2.0 — 2026-12-19
 
 - 按 Tealun Dev PDCA 仓库形式重组：`SKILL.md` frontmatter 由 name/description/version 三字段补齐为并集——仓库六字段（新增 argument-hint、user-invocable、disable-model-invocation）+ WorkBuddy 上架字段（display_name、display_name_en、description_zh、description_en、examples_zh、examples_en、category=design）；正文新增 Conditional References 小节。正文原有规则未改语义。
