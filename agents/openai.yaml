@@ -1,0 +1,7 @@
+interface:
+  display_name: "Ebook Typesetting"
+  short_description: "Typeset EPUB, AZW3 and A5 PDF ebooks with verified checks."
+  default_prompt: "Use $ebook-typesetting to typeset this source into a finished ebook."
+
+policy:
+  allow_implicit_invocation: true

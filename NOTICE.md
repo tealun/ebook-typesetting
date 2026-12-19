@@ -25,6 +25,10 @@
 - any2pdf **没有**而本包补上的：页面尺寸 A5（148×210mm）与任意 WxH 自定义尺寸
   （any2pdf 的 `--page-size` 只有 A4/Letter，见其 SKILL.md Configuration Reference
   与 scripts/md2pdf.py 的参数定义）。本包 `parse_pagesize()` 自行实现。
+- 图片重压缩（v1.1.0，本包自有扩展，any2pdf 无此环节）：嵌入前按印刷
+  尺寸 × 200 DPI 缩放、透明图按纸色合成、低色数图保留 PNG、照片/截图
+  转 JPEG（82 / 截图 90），候选不小于原图或处理异常一律回退原图。
+  落点 `md_to_pdf.py` 的 `prepare_image()`，规则见 SKILL.md「图片重压缩」。
 - 字体坑（本包实测，any2pdf 未提）：Linux 发行版自带的 Noto CJK TTC 是 CFF
   轮廓，ReportLab 的 TTFont 不支持，会报 "postscript outlines are not supported"。
   解法见 SKILL.md 的字体一节（转 TrueType glyf 的 TTF 后再注册）。
@@ -35,5 +39,5 @@
   第一批 7 本仓库成书的实战记录），包括：EPUB3 nav + NCX 两级目录、图片真
   嵌入加压缩、阅读时长口径、两遍打印回填目录真实页码（HTML 路线）、逐本
   主题色封面、章节与源文件逐项对齐 0 漏、上传后回读核对。
-- 写作路数参照自有技能 print_design_delivery：不堆框架，把真实项目里验证
+- 写作路数参照自有技能 print-design-delivery：不堆框架，把真实项目里验证
   过的硬规矩写成可执行条目，先定交付物与规格，交付逐项回读核对。

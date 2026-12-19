@@ -11,6 +11,12 @@
 - 页面尺寸支持 A5（148x210mm，默认）/ A4 / Letter / 自定义 WxH（mm）。
 - 主题系统：每套主题定义 cover/accent/ink/faded/codebg/paper 六个角色色。
 - 图片按版心等比缩放，加载失败时落一行兜底文字而不是整本失败。
+- 图片嵌入前先重压缩（见 prepare_image）：按实际印刷尺寸与目标 DPI
+  （默认 200）等比缩小、永不放大；照片/截图类转 JPEG（默认质量 82，
+  截图类 90 保文字锐度），低色数线稿/图形类保留 PNG，带透明通道的先
+  按纸色底合成再转；候选文件不小于原图时回退原图，处理失败也回退
+  原图，绝不丢图。压缩只在临时副本上做，不动源图。参数可经
+  frontmatter（img-dpi / img-quality）或 CLI 调整。
 - 表格列宽按内容长度比例分配，单列最小 18mm（any2pdf 的 smart widths）。
 
 依赖：reportlab、pillow、fonttools（TTC 字体子字体定位）。
@@ -22,7 +28,7 @@
   python3 md_to_pdf.py --input chapters_dir/ --output book.pdf --title 书名
 目录输入时按文件名排序合并各 .md 文件。
 """
-import argparse, html, json, re, sys
+import argparse, hashlib, html, json, re, sys, tempfile
 from pathlib import Path
 
 import os
@@ -105,6 +111,83 @@ def register_fonts():
             pdfmetrics.registerFontFamily("Sans", normal="Sans", bold="Sans-Bold", italic="Sans", boldItalic="Sans-Bold")
             return
     raise SystemExit("找不到 Noto CJK 字体，请安装 fonts-noto-cjk 后重试")
+
+# ---------------- 图片重压缩 ----------------
+IMG_STATS = {"count": 0, "orig_bytes": 0, "new_bytes": 0, "fallback": 0}
+_IMG_CACHE = {}
+_SCREENSHOT_HINT = re.compile(r"screenshot|screen|shot|截图|截屏", re.I)
+
+def _sampled_color_count(im, limit=1024):
+    """采样估算颜色数：超过 limit 返回 limit+1（判定为照片/截图类）。"""
+    small = im.convert("RGB")
+    small.thumbnail((128, 128))
+    got = small.getcolors(128 * 128)
+    if got is None or len(got) > limit:
+        return limit + 1
+    return len(got)
+
+def prepare_image(src, disp_w_pt, disp_h_pt, cfg, paper_hex="#ffffff"):
+    """排版前图片重压缩：返回可嵌入的本地路径（优先临时压缩副本）。
+
+    规则（与 SKILL.md「图片重压缩」一节一致）：
+    - 目标像素 = 印刷尺寸(pt)/72 × dpi（默认 200），只缩小不放大；
+    - 带透明通道：先按纸色底合成再按不透明图处理（纸面即底色，视觉等价）；
+    - 截图类（文件名含 screenshot/screen/shot/截图）：JPEG 质量 90；
+    - 低色数（采样 ≤1024 色）线稿/图形：保留 PNG（optimize），不转 JPEG 糊边；
+    - 其余照片/截图：JPEG，质量 = cfg quality（默认 82）；
+    - 候选结果不小于原图、或处理中任何异常：回退原图，绝不丢图。
+    """
+    key = None
+    try:
+        st = src.stat()
+        raw_key = f"{src.resolve()}|{st.st_mtime_ns}|{st.st_size}|{disp_w_pt:.1f}x{disp_h_pt:.1f}|{cfg['dpi']}|{cfg['quality']}|{paper_hex}"
+        key = hashlib.sha1(raw_key.encode()).hexdigest()
+        if key in _IMG_CACHE:
+            return _IMG_CACHE[key]
+        from PIL import Image as PILImage
+        orig_bytes = st.st_size
+        im = PILImage.open(src)
+        im.load()
+        # 透明通道 → 纸色底合成
+        has_alpha = im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info)
+        if has_alpha:
+            rgba = im.convert("RGBA")
+            if rgba.getchannel("A").getextrema()[0] < 255:
+                paper = tuple(int(paper_hex.lstrip("#")[i:i+2], 16) for i in (0, 2, 4)) + (255,)
+                bg = PILImage.new("RGBA", rgba.size, paper)
+                im = PILImage.alpha_composite(bg, rgba).convert("RGB")
+            else:
+                im = rgba.convert("RGB")
+        elif im.mode not in ("RGB", "L"):
+            im = im.convert("RGB")
+        # 按印刷尺寸 × dpi 等比缩小（不放大）
+        max_w = max(1, round(disp_w_pt / 72 * cfg["dpi"]))
+        max_h = max(1, round(disp_h_pt / 72 * cfg["dpi"]))
+        if im.width > max_w or im.height > max_h:
+            im.thumbnail((max_w, max_h), PILImage.LANCZOS)
+        cache_dir = cfg["cache_dir"]
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        if _sampled_color_count(im) <= 1024:
+            out = cache_dir / f"{key}.png"
+            im.save(out, "PNG", optimize=True)
+        else:
+            q = 90 if _SCREENSHOT_HINT.search(src.name) else cfg["quality"]
+            out = cache_dir / f"{key}.jpg"
+            im.convert("RGB").save(out, "JPEG", quality=q, optimize=True)
+        new_bytes = out.stat().st_size
+        if new_bytes >= orig_bytes:  # 压完反而更大 → 用原图
+            _IMG_CACHE[key] = src
+            IMG_STATS["fallback"] += 1
+            return src
+        _IMG_CACHE[key] = out
+        IMG_STATS["count"] += 1
+        IMG_STATS["orig_bytes"] += orig_bytes
+        IMG_STATS["new_bytes"] += new_bytes
+        return out
+    except Exception:
+        if key: _IMG_CACHE[key] = src
+        IMG_STATS["fallback"] += 1
+        return src
 
 # ---------------- frontmatter ----------------
 def parse_frontmatter(text):
@@ -223,7 +306,7 @@ def build_styles(theme):
                                textColor=ink, leftIndent=12)
     return S
 
-def md_to_story(md, base_dir, S, theme, meta):
+def md_to_story(md, base_dir, S, theme, meta, img_cfg=None):
     story = []
     lines = md.splitlines()
     i, n = 0, len(lines)
@@ -306,7 +389,8 @@ def md_to_story(md, base_dir, S, theme, meta):
                     w = min(120*mm, iw * 72 / 96)  # px@96dpi → pt
                     h = w * ih / iw
                     if h > 150*mm: h, w = 150*mm, 150*mm * iw / ih
-                    story.append(Image(str(p), width=w, height=h, hAlign="CENTER"))
+                    embed = prepare_image(p, w, h, img_cfg, theme.get("paper", "#ffffff")) if img_cfg else p
+                    story.append(Image(str(embed), width=w, height=h, hAlign="CENTER"))
                 except Exception:
                     story.append(Paragraph(f"[图片：{html.escape(alt or src)}]", S["Caption"]))
             else:
@@ -382,6 +466,8 @@ def main():
     ap.add_argument("--page-size", default=None, help="A5（默认）/A4/Letter/148x210mm")
     ap.add_argument("--no-cover", action="store_true")
     ap.add_argument("--no-toc", action="store_true")
+    ap.add_argument("--img-dpi", type=int, default=None, help="图片重压缩目标 DPI（默认 200，frontmatter img-dpi 可设）")
+    ap.add_argument("--img-quality", type=int, default=None, help="图片 JPEG 质量（默认 82，frontmatter img-quality 可设）")
     args = ap.parse_args()
 
     register_fonts()
@@ -410,6 +496,9 @@ def main():
         if theme_name not in THEMES: raise SystemExit(f"未知主题 {theme_name}，可选: {', '.join(THEMES)}")
         theme = THEMES[theme_name]
     pagesize = parse_pagesize(args.page_size or fm.get("page-size", "A5"))
+    img_cfg = {"dpi": args.img_dpi or int(fm.get("img-dpi", 200)),
+               "quality": args.img_quality or int(fm.get("img-quality", 82)),
+               "cache_dir": Path(tempfile.mkdtemp(prefix="md2pdf-img-"))}
     S = build_styles(theme)
     body = preprocess_md(body)
     doc = BookDoc(args.output, pagesize, theme, meta)
@@ -423,9 +512,12 @@ def main():
         story.append(Paragraph("目录", S["H1"]))
         story.append(toc)
         story.append(PageBreak())
-    story += md_to_story(body, base_dir, S, theme, meta)
+    story += md_to_story(body, base_dir, S, theme, meta, img_cfg)
     doc.multiBuild(story)
     print(f"OK {args.output} theme={theme_name} pagesize={pagesize[0]:.1f}x{pagesize[1]:.1f}pt")
+    if IMG_STATS["count"] or IMG_STATS["fallback"]:
+        print(f"IMG recompressed={IMG_STATS['count']} fallback={IMG_STATS['fallback']} "
+              f"bytes {IMG_STATS['orig_bytes']} -> {IMG_STATS['new_bytes']}")
 
 if __name__ == "__main__":
     main()

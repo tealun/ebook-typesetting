@@ -1,13 +1,33 @@
 ---
 name: ebook-typesetting
-description: Typeset finished ebooks (EPUB, AZW3, A5 PDF) from Markdown book sources, existing EPUB files, or collected-article issues, with per-book themed covers, two-level TOCs, native PDF bookmarks, verified image embedding and a measured acceptance checklist. Use whenever a repository or manuscript is to be made into an ebook, an existing ebook needs a PDF edition, or a weekly collected-articles issue is produced.
-version: 1.0.0
+description: "Typeset finished ebooks (EPUB, AZW3, A5 PDF) from Markdown book sources, existing EPUB files, or collected-article issues, with per-book themed covers, two-level TOCs, native PDF bookmarks, verified image embedding and a measured acceptance checklist. Use whenever a repository or manuscript is to be made into an ebook, an existing ebook needs a PDF edition, or a weekly collected-articles issue is produced."
+argument-hint: "Describe the source (Markdown book repo, existing EPUB, or collected articles), the formats wanted (EPUB, AZW3, PDF), the PDF page size, the attribution rule, and the delivery folder."
+user-invocable: true
+disable-model-invocation: false
+version: 1.2.0
+display_name: 电子书排版
+display_name_en: "Ebook Typesetting"
+description_zh: "把 Markdown 仓库、现成 EPUB 或收藏文章排成成品电子书：EPUB、AZW3、A5 PDF 三格式，逐本主题色封面、两级目录、图片真嵌入并逐张对账，署名只写原作者，交付前按实测验收清单逐项核查。"
+description_en: "Typeset finished ebooks (EPUB, AZW3, A5 PDF) from Markdown sources, existing EPUBs, or collected-article issues, with per-book themed covers, two-level TOCs, verified image embedding, original-author attribution only, and a measured acceptance checklist before delivery."
+examples_zh:
+  - "把这个仓库的文档排成一本电子书，EPUB、AZW3 和 A5 PDF 都要"
+  - "给这本 EPUB 补一个 A5 的 PDF 版，目录页码要对得上"
+examples_en:
+  - "Typeset this Markdown repo into an ebook — EPUB, AZW3 and an A5 PDF"
+  - "Make an A5 PDF edition of this EPUB with a real linked table of contents"
+category: design
 ---
 
 # 电子书排版 ebook-typesetting
 
 把仓库、稿件和收藏文章做成能直接读的成品书。规矩全部来自实战交付，
 不堆框架。每一条都是被真实项目验证过、或被真实翻车教训换来的。
+
+## Conditional References
+
+Load only what the request needs:
+
+- Read [references/aesthetic-notes.md](references/aesthetic-notes.md) when deciding cover composition, chapter-page structure, or the display-versus-reading type split for a book: typesetting patterns migrated from the daily design study, each marked with its source and with how print rules translate to reflowable formats.
 
 ## 先定交付物与规格（动手前写死，不许边做边改）
 
@@ -105,10 +125,34 @@ version: 1.0.0
   的 TTF 再注册。本机已转好的四款 TTF 放在部署工具目录，脚本用环境变量
   EBOOK_FONTS 指向它。换机器时先验证字体能注册，再开工排版。
 
+## 图片重压缩（ReportLab 路线，脚本内置、排版前自动执行）
+
+- 不许把仓库原图直接塞进 PDF：原图 PNG 动辄几 MB 一本，成品体积失控
+  （实测一本 63 图的书，不压缩 7.16MB、压缩后 3.45MB）。`md_to_pdf.py`
+  嵌入前对每张图做重压缩预处理，只在临时副本上做，不动源图。
+
+- 目标像素按实际印刷尺寸算：显示宽高（pt）/72 × 目标 DPI（默认 200，
+  frontmatter `img-dpi` 或 CLI `--img-dpi`）。只缩小、不放大；原图比
+  目标还小的保持原像素，只做格式优化。
+
+- 格式判定写死，不许临场发挥：
+  - 带透明通道的图：先按主题纸色底合成再按不透明图处理（纸面就是底
+    色，视觉等价），不许直接转 JPEG 把透明区变黑。
+  - 采样颜色数 ≤1024 的低色数图（线稿、示意图、扁平 UI）：保留 PNG
+    （optimize），不转 JPEG 糊文字边缘。
+  - 其余照片/截图类转 JPEG：默认质量 82（frontmatter `img-quality`
+    或 CLI `--img-quality`）；文件名含 screenshot/screen/shot/截图
+    的截图类质量 90，保文字锐度。
+
+- 两条回退铁律：压缩候选不小于原图就用原图（绝不越压越大）；处理出
+  任何异常就用原图（绝不丢图）。回退了几张要在汇报里报数，构建日志
+  的 IMG 行有 recompressed / fallback / 前后字节三项实测。
+
 ## frontmatter 配置（写在源稿里，可复现）
 
 - 合并稿头部写 YAML frontmatter：title、subtitle、author、date、theme、
-  page-size。命令行参数优先于 frontmatter，同名以命令行为准。
+  page-size、img-dpi、img-quality。命令行参数优先于 frontmatter，
+  同名以命令行为准。
 
 - 主题是一组角色色：封面色、强调色、墨色、弱化色、代码底色、纸色。
   逐本按题材定主题色（脚本内置 ink-green、deep-gold、journal-blue、
@@ -133,7 +177,9 @@ version: 1.0.0
 
 - 图片核查：pdfimages 列出 PDF 的图片对象数，与源引用数对账；EPUB 解
   包逐个验证图片引用有实体文件。只看渲染图「好像有图」不算核查，第一
-  轮曾因图片路径写错整本无图，靠 pdfimages 才发现。
+  轮曾因图片路径写错整本无图，靠 pdfimages 才发现。ReportLab 路线另
+  报图片重压缩账：源图总字节、压缩后总字节、回退原图张数（构建日志
+  IMG 行），压缩后抽查含图页确认文字与线条仍清晰。
 
 - 抽查渲染：封面页、目录页、正文页、表格页各渲染一页看图（pdftoppm），
   看版式、断行、图片、页眉页脚，不许只看文本抽取结果就报好。
@@ -151,8 +197,9 @@ version: 1.0.0
 
 - `scripts/md_to_pdf.py`：Markdown 文件或目录（按文件名排序合并）到
   A5 PDF，ReportLab 路线。含封面页、原生可点击目录与书签、页眉页脚、
-  七套主题、frontmatter 配置、A5 与自定义尺寸。依赖 reportlab、pillow、
-  fonttools，用 EBOOK_PYLIBS 指依赖目录、EBOOK_FONTS 指 TTF 字体目录。
+  七套主题、frontmatter 配置、A5 与自定义尺寸、图片重压缩（见「图片
+  重压缩」一节）。依赖 reportlab、pillow、fonttools，用 EBOOK_PYLIBS
+  指依赖目录、EBOOK_FONTS 指 TTF 字体目录。
 
 - `scripts/check_pdf.py`：验收核查，输出页数、页尺寸（pt 与 mm）、字节
   数、大纲条目数、链接注释数、图片对象数，可按 --expect-pagesize A5
