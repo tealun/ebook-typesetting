@@ -4,7 +4,7 @@ description: "Typeset finished ebooks (EPUB, AZW3, A5 PDF) from Markdown book so
 argument-hint: "Describe the source (Markdown book repo, existing EPUB, or collected articles), the formats wanted (EPUB, AZW3, PDF), the PDF page size, the attribution rule, and the delivery folder."
 user-invocable: true
 disable-model-invocation: false
-version: 1.2.1
+version: 1.3.0
 display_name: 电子书排版
 display_name_en: "Ebook Typesetting"
 description_zh: "把 Markdown 仓库、现成 EPUB 或收藏文章排成成品电子书：EPUB、AZW3、A5 PDF 三格式，逐本主题色封面、两级目录、图片真嵌入并逐张对账，署名只写原作者，交付前按实测验收清单逐项核查。"
@@ -62,6 +62,22 @@ Load only what the request needs:
 - 验收时对成品全文检索用户名与 fork 名，零命中才算过。EPUB 查解包后的
   全部文本与 OPF 元数据，PDF 查 pdftotext 全文。
 
+## 空词条与缺字段处理原则（为学习而编的书）
+
+- 书是给人读、给人学的，不是数据源的转录。数据源里只有词目、正文全空
+  的词条不许空着进书，也不许凭记忆编造：从可核查的权威来源（Wiktionary
+  词条页、公开词典数据集等）按书内同类词条的完整规格补齐，逐字段留出
+  处记录（来源、查阅日期、义项对应关系），补词条在书内加注标明、编写
+  说明里写清来源与编译口径（如中文释义系据英文义项译出）。
+
+- 补不了的字段宁可按来源实情写通用说明并注明，不许为了「看起来完整」
+  编词源、编拆解。不可拆分的词按书内既有惯例处理（如整词单语素），
+  不硬拆词根。
+
+- 缺字段先分清是数据源本身缺还是生成时丢：生成侧丢失是 bug，必须修
+  管线重出；数据源本身缺的才走补齐流程。两者都要在审计/汇报里逐项
+  报数，不许混报成一句「已处理」。
+
 ## EPUB 与 AZW3 规格
 
 - 目录做两级：EPUB3 nav 加 NCX 双目录（部或大类到章），阅读器里能逐级
@@ -81,8 +97,10 @@ Load only what the request needs:
   掉或未列入目录的文件不擅自收录，在汇报里列明清单与数量，等用户点头
   才补附录。章节内容不删改，词源、拆解、例句这类事实内容查无实据不编造。
 
-- AZW3 用 Calibre 从定稿 EPUB 转制，转完校验文件头是 KF8（BOOKMOBI），
-  不许拿旧版 EPUB 转完就报新版完成。
+- AZW3 用 Calibre 从定稿 EPUB 转制，转完校验文件头是 KF8（BOOKMOBI，
+  在文件偏移 60 处），不许拿旧版 EPUB 转完就报新版完成。本机 Calibre 的
+  LD_LIBRARY_PATH 要指到 syslibs 的深一层 `usr/lib/x86_64-linux-gnu`，
+  只指 syslibs 一层会报 Qt QColor 导入错误（管线脚本里的路径为准）。
 
 ## PDF 双引擎路线（按场景选，选错返工）
 
@@ -100,6 +118,42 @@ Load only what the request needs:
     行为和 Chromium 有差异，换引擎必须重新抽查渲染，不许默认等效。
 
 - 两条路线的成品都要过同一份验收清单，不许因为换了引擎就跳过核查。
+
+## 目录与装帧（HTML 打印路线定版做法，实测验证）
+
+- 目录不要传统的一行一条、点线拉满全宽的长目录：A5 版心内优先两栏
+  紧凑排，部/编级行做通栏色带（底色+左边框）与节行分层，层级靠字号、
+  字重、缩进区分；点线只在节行内引向页码。节多时目录可以跨页，但每行
+  不许被拆开（break-inside: avoid）。
+
+- 目录行有个实测裁切坑：标题含长括号串/长英文词时，flex 行的最小内容
+  宽度会超过栏宽，行尾页码被栏边裁掉（曾只印出三位数页码的第一位）。
+  标题单元格必须设 min-width: 0 + overflow-wrap: anywhere 让它能任意
+  断行。修没修不能靠肉眼：抽样渲染目录页，再用 pdftotext -bbox 核页码
+  词元是否完整、xMax 是否顶出栏边。
+
+- 页眉页脚页码从打印环节原生实现：Chromium 走 CDP printToPDF 的
+  displayHeaderFooter + headerTemplate/footerTemplate（页眉放书名/册名
+  加细线分隔，页脚放居中页码）。禁止用 pypdf 逐页 merge_page 盖印——
+  实测 1,600+ 页时逐页合并会把共享资源逐页复制，21.5MB 的正文胀到
+  64MB。封面单独零边距打印（无页眉页脚），最后用 pypdf append 装配
+  （对象级复制，不是逐页 merge，不膨胀）。
+
+- 页码口径开工前定死并写进编写说明：封面不计页码、正文第一页（版权
+  页）起编 1 是现行口径；目录印的页码、页脚页码、PDF 大纲落页三者
+  必须同口径换算（大纲是物理页序，口径差一位时换算写进构建脚本）。
+
+- 定位回填的 § 编号放在每个单元页首，颜色设为纸面同色（白）、小字号：
+  版面上不可见，但 pdftotext 文本层仍可检索定位，两遍打印复核无漂移
+  的老办法照用。
+
+- 开编页（部/编的开场页）要成页：编名、一段编排说明、本编统计（节数、
+  词数、建议时长），再给一份本编一览（节名+规模，多栏小字排）。领域
+  级分隔页可只放说明与统计。不要只甩一个标题条就进正文。
+
+- 脚注性说明（标记说明、口径注、数据源瑕疵注、补词条注）全书统一一
+  种脚注样式（小字、弱化色、左边金线、浅底），不许一处写成正文段落、
+  一处塞进括号里各行其是。
 
 - 宽表格在 A5 窄版心必然换行碎：动手前先按列数与内容长度估页面密度。
   列宽按内容长度比例分配，单列最小 18mm；估完仍装不下时，先缩字号或
@@ -124,6 +178,14 @@ Load only what the request needs:
   TTC 里的 SC 子字体抽出、用 fontTools 加 Cu2QuPen 转成 TrueType glyf
   的 TTF 再注册。本机已转好的四款 TTF 放在部署工具目录，脚本用环境变量
   EBOOK_FONTS 指向它。换机器时先验证字体能注册，再开工排版。
+
+- 字体坑二（实测）：上面转出的 Noto CJK SC TTF 整套缺 IPA 音标字形
+  （fontTools 查 cmap：ˈ ɪ ə ː ʃ ʊ ɒ ʌ ŋ ɜ ɔ 等 14+ 码位缺失；系统
+  TTC 原件同样缺，是字体家族本身不含 IPA，非转换丢失）。ReportLab 无
+  字体回退，书里带音标就几乎词词出豆腐块。含 IPA 的书走 HTML 打印路
+  线（Chromium 有 fontconfig 回退，DejaVu 补 IPA），或先换含 IPA 的字
+  体并用 fontTools 查 cmap 实证覆盖后再用 ReportLab。开工前先查目标
+  字体对本书关键字符集（IPA、CJK、生僻字）的 cmap 覆盖，不许排完才发现。
 
 ## 图片重压缩（ReportLab 路线，脚本内置、排版前自动执行）
 
@@ -173,7 +235,10 @@ Load only what the request needs:
   逐章查首次出现页。
 
 - 目录与书签：PDF 大纲条目数大于 0 且与一级、二级标题数对得上；目录页
-  链接注释数大于 0（可点击）；EPUB 的 nav 与 NCX 条目数一致。
+  链接注释数大于 0（可点击）；EPUB 的 nav 与 NCX 条目数一致。HTML 打
+  印路线另加一条全量核对：印刷目录的每个页码与大纲落页逐一比对（不是
+  抽查），再随机翻 15 处核对标题确在落页上；比对脚本提取页码时注意排
+  除线别误杀页首行（曾因 y 阈值误报缺页码，实测定位后再下结论）。
 
 - 图片核查：pdfimages 列出 PDF 的图片对象数，与源引用数对账；EPUB 解
   包逐个验证图片引用有实体文件。只看渲染图「好像有图」不算核查，第一
