@@ -4,7 +4,7 @@ description: "Typeset finished ebooks (EPUB, AZW3, A5 PDF) from Markdown book so
 argument-hint: "Describe the source (Markdown book repo, existing EPUB, or collected articles), the formats wanted (EPUB, AZW3, PDF), the PDF page size, the attribution rule, and the delivery folder."
 user-invocable: true
 disable-model-invocation: false
-version: 1.3.0
+version: 1.4.0
 display_name: 电子书排版
 display_name_en: "Ebook Typesetting"
 description_zh: "把 Markdown 仓库、现成 EPUB 或收藏文章排成成品电子书：EPUB、AZW3、A5 PDF 三格式，逐本主题色封面、两级目录、图片真嵌入并逐张对账，署名只写原作者，交付前按实测验收清单逐项核查。"
@@ -77,6 +77,14 @@ Load only what the request needs:
 - 缺字段先分清是数据源本身缺还是生成时丢：生成侧丢失是 bug，必须修
   管线重出；数据源本身缺的才走补齐流程。两者都要在审计/汇报里逐项
   报数，不许混报成一句「已处理」。
+
+## 版式系统先行（正式规则，2026-12-21 由设计审美学习提炼：跨 3 天、7 条证据）
+
+- 每本书开工先定固定件并全书不破例：章节页 HTML 结构、场景/篇章分隔符、
+  图版组合 CSS 模板（整版图、图+文、双图、多图细节等 3–4 种轮换）、标题与
+  正文的字体族与字重层级。图片再多、章节再长，也只在固定件内换内容，
+  不逐章改结构。系列刊物另列「不可变清单」（往期识别元素），改版先守
+  清单再动版式。
 
 ## EPUB 与 AZW3 规格
 
