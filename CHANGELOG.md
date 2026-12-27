@@ -1,5 +1,12 @@
 # Changelog
 
+## 仓库基建 — 2026-12-28（不升版本）
+
+- 新增 `scripts/build_package.py`：单技能 WorkBuddy 包构建脚本（校验 SKILL.md 的 WorkBuddy 字段与包规范，构建扁平包 dist/ebook-typesetting-<版本>.zip；技能自身的运行脚本照常进包，只排除构建脚本本身）。
+- 新增 `docs/workbuddy-rules.md`：WorkBuddy 上架规则对照表单技能版，改写自 Tealun-Dev-PDCA 的同名文档。
+- 新增 `.github/workflows/release.yml`：推送 `v*` tag 时自动校验、构建，并把 zip 附到 GitHub Release。
+- WorkBuddy 包改由仓库构建：今后发版推 tag 出 Release 附包，不再手工打包上传。
+
 ## ebook-typesetting 1.4.0 — 2026-12-21
 
 - 新增「版式系统先行」正式规则（设计审美学习跨 3 天、7 条证据提炼）：每本书开工先定固定件并全书不破例——章节页 HTML 结构、场景/篇章分隔符、图版组合 CSS 模板（3–4 种轮换）、标题与正文字体族与字重层级；系列刊物另列「不可变清单」，改版先守清单再动版式。
